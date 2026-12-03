@@ -64,33 +64,53 @@ npm run test:e2e
 Remove-Item Env:PLAYWRIGHT_BASE_URL
 ```
 
-### Testes E2E — evidências de execução
 
-Os arquivos `tests/e2e/home.spec.ts` e `tests/e2e/purchase.spec.ts` são executados pelo Playwright, com os perfis **Chromium desktop (1440 × 900)** e **Chromium mobile (390 × 844)**. A execução de **25/10/2026, informada pelo desenvolvedor**, apresentou **12/12 execuções aprovadas**: são **6 cenários executados em cada viewport**, não 12 fluxos funcionalmente distintos.
+### Testes E2E — cobertura e evidências de execução
+
+A suíte de testes de compra está implementada em `tests/e2e/purchase.spec.ts`, utilizando Playwright com **Chromium desktop (1440 × 900)** e **Chromium mobile (390 × 844)**.
+
+São **10 cenários funcionais de compra**, executados nos dois perfis. A última validação registrada aprovou **10/10 execuções no desktop e 10/10 no mobile**, totalizando **20 execuções aprovadas**. Esse número representa dez cenários executados em dois viewports, não vinte fluxos distintos.
 
 | Teste | Validação automatizada |
 | --- | --- |
-| Home (smoke) | Carregamento, título principal e controles de navegação pertinentes a desktop/mobile |
-| 01 — Compra completa | Detalhe do NFT → carrinho → login → seleção/conexão de carteira simulada → revalidação → confirmação; recibo persiste após refresh |
-| 02 — Carrinho e cupom | Alteração de quantidade, persistência após F5, mesclagem do carrinho visitante após login e desconto `BEMVINDO10` na cotação |
-| 03 — Pagamento recusado | Cenário `payment-refused`, clique repetido no botão e ausência de pedido duplicado |
-| 04 — Timeout e recuperação | Cenário `order-timeout`, pedido confirmado no armazenamento do mock apesar da resposta perdida, recuperação após F5 e idempotência |
-| 05 — Preço via Socket.IO | Emissão de `nft.updated`, atualização do valor exibido no checkout, bloqueio de confirmação com cotação antiga e aprovação após nova revisão |
+| 01 — Compra completa | Catálogo → detalhe → carrinho → autenticação → carteira → cotação → pagamento → recibo persistente após refresh |
+| 02 — Carrinho e cupom | Persistência após F5, mesclagem do carrinho visitante após login e desconto `BEMVINDO10` |
+| 03 — Pagamento recusado | Cenário `payment-refused`, clique repetido e ausência de pedidos duplicados |
+| 04 — Timeout e recuperação | Cenário `order-timeout`, recuperação do mesmo pedido após F5 e preservação da idempotência |
+| 05 — Alteração de preço | Evento `nft.updated` via Socket.IO, atualização da cotação, bloqueio da confirmação e exigência de nova revisão |
+| 06 — Redução de estoque | Alteração de disponibilidade via evento em tempo real, atualização da cotação e exigência de nova revisão |
+| 07 — Estoque esgotado | Impedimento de nova cotação e pagamento quando não há unidades disponíveis |
+| 08 — Reconexão | Recuperação de atualização NFT perdida durante desconexão, sem depender da entrega do evento original |
+| 09 — Pedido confirmado | Proteção do estado terminal `confirmed` contra regressão causada por evento realtime `pending` |
+| 10 — Pedido recusado | Proteção do estado terminal `rejected` contra regressão causada por evento realtime `pending` |
 
-Os testes reiniciam o estado do MSW para isolar os cenários de compra. O runner utiliza relatório HTML, screenshots, vídeos e traces de falha; os artefatos gerados não devem ser versionados.
+Na execução completa da suíte, realizada em **03/12/2026** com `npm run test:e2e`, foram aprovados **22/22 testes**: 11 no Chromium desktop e 11 no Chromium mobile. Em cada viewport, foram executados os dez cenários de compra e o teste de smoke da Home. Portanto, as 20 execuções de compra e as duas execuções de smoke compõem o total da suíte completa.
+
+Os testes de compra utilizam contextos isolados do Playwright e reinicialização explícita do banco do MSW (`window.mocks.reset(false)`) para evitar dependência entre cenários. As verificações combinam asserções da interface com inspeção do banco fictício quando necessário para comprovar persistência, idempotência e quantidade de pedidos.
+
+A simulação de atualizações em tempo real utiliza o transporte Socket.IO interceptado pelo MSW, em vez de alterar diretamente o cache React.
+
+O runner disponibiliza relatório HTML, screenshots, vídeos e traces de falha. Os artefatos gerados não devem ser versionados.
 
 ```bash
+npx playwright install chromium
 npm run test:e2e
 npm run test:e2e:report
 ```
 
-Para executar apenas os fluxos de compra no desktop:
+Para executar somente os dez cenários de compra no desktop:
 
 ```bash
 npx playwright test tests/e2e/purchase.spec.ts --project=chromium-desktop
 ```
 
-**Limite da evidência:** o resultado 12/12 foi relatado **antes da rodada visual mais recente de carrinho e autenticação**. Se essas alterações foram aplicadas depois, a suíte precisa ser reexecutada antes de declarar a versão final novamente aprovada. Os testes também não substituem uma auditoria completa de acessibilidade, responsividade, regressão visual e Lighthouse.
+Para executar somente os dez cenários de compra no mobile:
+
+```bash
+npx playwright test tests/e2e/purchase.spec.ts --project=chromium-mobile
+```
+
+**Limite da evidência:** as 20 execuções aprovadas representam os dez cenários de compra nos dois perfis de viewport. Não comprovam cobertura integral do desafio, de todos os estados possíveis, de múltiplos navegadores, de regressão visual ou de acessibilidade. A Home possui teste de smoke separado em `tests/e2e/home.spec.ts`. A auditoria visual e a verificação completa de acessibilidade permanecem atividades distintas da suíte funcional.
 
 ## Credenciais fictícias
 
@@ -210,8 +230,8 @@ O build de produção usa `npm run build`, publica `dist/` e requer as variávei
 O projeto foi desenvolvido para uma entrega com prazo limitado. As seguintes restrições permanecem explícitas:
 
 - **Perfil e carteiras:** as APIs simuladas existem e o checkout consulta carteiras, mas as páginas `/profile` e `/wallets` ainda apresentam conteúdo provisório, sem formulários completos de gerenciamento.
-- **Cotação em tempo real:** a revalidação e os bloqueios de negócio existem; o aviso visual dedicado à alteração recebida durante o checkout ainda não está integralmente concluído.
-- **Testes automatizados:** seis cenários foram executados em dois viewports, com último resultado reportado de 12/12 aprovações. **Não representam cobertura integral do enunciado**: faltam outros cenários extremos, regressão visual automatizada e verificação abrangente de reconexões/erros. A última rodada de polimento visual deve ser testada novamente se posterior à execução reportada.
+- **Cotação em tempo real:** o checkout acompanha as versões dos NFTs presentes no carrinho. Quando uma atualização altera a versão de um NFT após a revisão, a aprovação anterior é invalidada, a interface apresenta um alerta e a confirmação fica bloqueada até uma nova revisão da cotação. A API simulada também revalida os dados antes de criar o pedido.
+- **Testes automatizados:** dez cenários funcionais de compra foram executados em dois viewports, com 10/10 aprovações no Chromium desktop e 10/10 no Chromium mobile, totalizando 20 execuções aprovadas. Essa cobertura não representa todos os requisitos do desafio: ainda não há auditoria completa de acessibilidade, regressão visual automatizada, múltiplos navegadores ou cobertura de todos os estados extremos.
 - **Fidelidade ao Figma:** foi realizado polimento das principais telas desktop/mobile, mas ainda há diferenças de conteúdo, recursos simplificados, estados secundários e detalhes de composição. **Não é uma reprodução 100% pixel-perfect.** Banners e artigos editoriais são demonstrativos, sem sistema de publicação completo.
 - **Responsividade e acessibilidade:** E2E automatizado em 390 × 844 e 1440 × 900; revisão integral de 768 px, zoom, navegação por teclado, contraste e demais critérios de acessibilidade ainda não foi concluída.
 - **Lighthouse:** não há relatórios com três medições por página/perfil e medianas de Performance, Accessibility, Best Practices, SEO, LCP, CLS e TBT. Não são atribuídas pontuações sem medições.
